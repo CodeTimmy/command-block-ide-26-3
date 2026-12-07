@@ -11,6 +11,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      jars: ${{ steps.find-jars.outputs.jars }}
 
     steps:
       - name: Checkout repository
@@ -30,10 +32,27 @@ jobs:
       - name: Run Gradle task
         run: ./gradlew ${{ github.event.inputs.gradle_task || 'build' }}
 
-      - name: Upload build artifact
+      - name: Find built JARs
+        id: find-jars
+        run: |
+          JARS=$(ls build/libs/*.jar | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "jars=${JARS}" >> $GITHUB_OUTPUT
+
+  upload:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        jar: ${{ fromJSON(needs.build.outputs.jars) }}
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-output
+          path: build/libs
+
+      - name: Upload JAR
         uses: actions/upload-artifact@v7
         with:
-          name: output-jars
-          path: build/libs/*.jar
+          path: build/libs/${{ matrix.jar }}
           archive: false
-          if-no-files-found: warn
