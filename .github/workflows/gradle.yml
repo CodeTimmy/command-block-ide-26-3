@@ -21,26 +21,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 25
+      - name: Set up JDK ${{ github.event.inputs.jdk_version }}
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: ${{github.event.inputs.jdk_version}}
+          java-version: ${{ github.event.inputs.jdk_version }}
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run Gradle task
-        run: ./gradlew ${{github.event.inputs.gradle_task}}
+        run: ./gradlew ${{ github.event.inputs.gradle_task }}
 
       - name: Find built JARs
         id: find-jars
         run: |
-          JARS=$(ls build/libs/*.jar | jq -R -s -c 'split("\n") | map(select(length > 0))')
-          echo "jars=${JARS}" >> $GITHUB_OUTPUT
+          # cd into build/libs so matrix values are bare filenames, not full paths
+          JARS=$(cd build/libs && ls *.jar | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "jars=${JARS}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JARs (temporary, zipped)
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-jars
+          path: build/libs/*.jar
+          if-no-files-found: error
 
   upload:
-    name: Upload output JAR
+    name: Upload ${{ matrix.jar }}
     needs: build
     runs-on: ubuntu-latest
     strategy:
@@ -50,10 +58,12 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: '*.jar'
-          
-      - name: Upload JAR
+          name: build-jars
+          path: build/libs
+
+      - name: Upload JAR (unzipped)
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ matrix.jar }}
+          path: build/libs/${{ matrix.jar }}
           archive: false
+          if-no-files-found: error
